@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Primary shared storage (/storage/emulated/0). -->
+    <external-path name="storage" path="." />
+    <!-- Other mounted volumes: SD cards and USB drives under /storage/XXXX-XXXX. Opened files get
+         temporary read-only grants only. -->
+    <root-path name="volumes" path="storage" />
+</paths>

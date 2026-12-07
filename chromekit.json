@@ -1,0 +1,37 @@
+{
+  "tokens": {
+    "kotlin": "app/src/main/java/com/oni3xe/cybrfiles/chromekit/Tokens.kt",
+    "package": "com.oni3xe.cybrfiles.chromekit",
+    "colorType": "long"
+  },
+  "check": {
+    "profile": "compose",
+    "sources": [
+      "app/src/main"
+    ],
+    "generated": [
+      "app/src/main/java/com/oni3xe/cybrfiles/chromekit/Tokens.kt"
+    ],
+    "hud": [
+      "app/src/main/java/com/oni3xe/cybrfiles/ui/HudKey.kt"
+    ],
+    "materialRules": true,
+    "exceptions": [
+      [
+        "res/values/colors\\.xml$",
+        "<color name=",
+        "window and launcher colours: black is token bg, cybr_red is token red"
+      ],
+      [
+        "res/drawable/ic_launcher_foreground\\.xml$",
+        "#(?:FF)?FFFFFF",
+        "icon source art stays white and is tinted by cybr_red"
+      ],
+      [
+        "res/drawable/ic_kind_[a-z]+\\.xml$",
+        "#(?:FF)?FFFFFF",
+        "file-type icon source art stays white and is tinted by a theme token"
+      ]
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Archive: page with a zipper. Source art white, tinted by a theme token at runtime. 24 grid, 1.6 stroke, square caps, miter joins. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.6" android:strokeLineCap="square" android:strokeLineJoin="miter"
+        android:pathData="M6,3h12v18h-12z M12,3v2 M12,7v2 M12,11v2 M10,15h4v3h-4z" />
+</vector>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- black is chromekit bg. cybr_red is chromekit red. Names stay: the theme and launcher use them. -->
+    <color name="black">#FF000000</color>
+    <color name="cybr_red">#FFFF646D</color>
+</resources>

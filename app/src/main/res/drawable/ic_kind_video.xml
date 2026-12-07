@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Video: frame with a play wedge. Source art white, tinted by a theme token at runtime. 24 grid, 1.6 stroke, square caps, miter joins. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.6" android:strokeLineCap="square" android:strokeLineJoin="miter"
+        android:pathData="M4,6h16v12h-16z M10,9v6l5,-3z" />
+</vector>
