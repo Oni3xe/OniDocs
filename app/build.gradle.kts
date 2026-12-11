@@ -25,6 +25,9 @@ android {
         versionName = "1.0.0"
         // Compose brings libandroidx.graphics.path.so; ship only the greenlit device ABI.
         ndk { abiFilters += "arm64-v8a" }
+        // The launcher is still signed with the box debug key and ChromeKit has no release pin yet, so release
+        // builds must trust that key or theme/wallpaper sync fails closed. Set false once the launcher has a pinned release key.
+        buildConfigField("boolean", "TRUST_BOX_SIGNED_LAUNCHER", "true")
     }
 
     compileOptions {
