@@ -68,12 +68,12 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
-        // Before anything reads the theme: debug builds trust the box-signed launcher; release fails closed.
-        ChromekitThemeState.get(applicationContext, allowDebug = BuildConfig.DEBUG)
+        // Before anything reads the theme: trust the box-signed launcher (debug builds, and release while it has no pinned key).
+        ChromekitThemeState.get(applicationContext, allowDebug = BuildConfig.DEBUG || BuildConfig.TRUST_BOX_SIGNED_LAUNCHER)
         hasAccess = storageGranted()
         val prefs = SharedPrefsAppPrefs(openAppPrefs(this))
         setContent {
-            val theme = rememberChromekitThemeState(allowDebug = BuildConfig.DEBUG)
+            val theme = rememberChromekitThemeState(allowDebug = BuildConfig.DEBUG || BuildConfig.TRUST_BOX_SIGNED_LAUNCHER)
             ChromekitTheme(theme) {
                 val scope = rememberCoroutineScope()
                 val c = controller ?: FilesController(storageVolumes(this), scope, prefs, ::openFile).also { controller = it }
