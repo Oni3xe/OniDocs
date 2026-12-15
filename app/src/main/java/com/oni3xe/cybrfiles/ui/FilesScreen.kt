@@ -95,6 +95,7 @@ import com.oni3xe.chromekit.hudScreenFrame
 import com.oni3xe.chromekit.rememberHudPress
 import com.oni3xe.chromekit.theme.ChromekitThemeState
 import com.oni3xe.chromekit.theme.CybrTheme
+import com.oni3xe.chromekit.theme.chromekitSolidSurface
 import com.oni3xe.cybrfiles.model.Entry
 import com.oni3xe.cybrfiles.model.Volume
 import com.oni3xe.cybrfiles.model.inSampleSize
@@ -141,7 +142,7 @@ fun FramedWindow(theme: ChromekitThemeState, content: @Composable BoxScope.() ->
     Box(Modifier.fillMaxSize()) {
         FilesBackdrop(theme)
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(4.dp).clip(t.shapes.chamfer).hudScreenFrame()) {
-            Box(Modifier.fillMaxSize().background(t.colors.surface1)) { content() }
+            Box(Modifier.fillMaxSize().chromekitSolidSurface(t).background(t.colors.surface1)) { content() }
         }
     }
 }
