@@ -82,16 +82,15 @@ fun InputOverlay(c: FilesController, backdrop: PadBackdrop, modifier: Modifier =
     SideEffect { backdrop.alpha = alpha; backdrop.round = true }
     Box(modifier.padding(bottom = 6.dp).onGloballyPositioned { backdrop.rect = it.boundsInRoot() }.alpha(alpha)) {
         Clicker(
-            shown, PadSize * scale, c.centreCode, c.modeLatched,
-            // Wait for a possible second tap only when a double tap means something and the menu is closed.
-            waitForDouble = !c.menuOpen && c.actionFor(CentreGesture.DOUBLE_TAP) != CentreAction.NONE,
+            shown, PadSize * scale, c.centreCode, c.modeLatched, c.selection.unselect,
             description = "Clicker: ring quarters step and repeat; centre ${c.centreCode}: " +
                 CentreGesture.entries.joinToString(", ") { "${it.label.lowercase()} ${c.actionFor(it).label.lowercase()}" },
             reveal = c::touched, step = step,
-        ) { gesture ->
+        ) { gesture, downMs, upMs, windowMs ->
             view.performHapticFeedback(if (gesture == CentreGesture.LONG_PRESS) HapticFeedbackConstants.LONG_PRESS else HapticFeedbackConstants.KEYBOARD_TAP)
             c.touched()
-            c.centre(gesture)
+            c.doubleTapWindowMs = windowMs
+            if (gesture == CentreGesture.TAP) c.centreTap(downMs, upMs) else c.centre(gesture)
         }
     }
 }
@@ -109,16 +108,16 @@ private fun kotlinx.coroutines.CoroutineScope.repeatSteps(nav: Nav, step: (Nav, 
 }
 
 /**
- * The circle clicker. Ring quarters step (hold to repeat). The centre has three gestures: single
- * tap, double tap (second tap within the platform double-tap timeout) and long-press (platform
- * long-press timeout); each runs its assigned [CentreGesture] action through [onCentre]. When
- * [waitForDouble] is false a single tap fires at once. [code] is drawn in the centre; [latched]
- * lights it while select or unselect mode is on.
+ * The circle clicker. Ring quarters step (hold to repeat). The centre reports a tap the moment the
+ * finger lifts (no wait for a second tap; [FilesController.centreTap] and its [CentreTapMachine]
+ * tell single from double by the platform double-tap timeout, passed in as the last argument) and a
+ * long-press after the platform long-press timeout. [code] is drawn in the centre; [latched] lights it
+ * while select or unselect mode is on: cyan for select, red ([unselect]) for unselect.
  */
 @Composable
 private fun Clicker(
-    shown: Boolean, padSize: androidx.compose.ui.unit.Dp, code: String, latched: Boolean, waitForDouble: Boolean, description: String,
-    reveal: () -> Unit, step: (Nav, Boolean) -> Unit, onCentre: (CentreGesture) -> Unit,
+    shown: Boolean, padSize: androidx.compose.ui.unit.Dp, code: String, latched: Boolean, unselect: Boolean, description: String,
+    reveal: () -> Unit, step: (Nav, Boolean) -> Unit, onCentre: (CentreGesture, Long, Long, Long) -> Unit,
 ) {
     val t = CybrTheme.tokens
     val measurer = rememberTextMeasurer()
@@ -126,7 +125,6 @@ private fun Clicker(
     val isShown by rememberUpdatedState(shown)
     val onStep by rememberUpdatedState(step)
     val centre by rememberUpdatedState(onCentre)
-    val waitDouble by rememberUpdatedState(waitForDouble)
     var active by remember { mutableStateOf<ClickerZone?>(null) }
     Canvas(
         Modifier.size(padSize).semantics { contentDescription = description }
@@ -151,30 +149,13 @@ private fun Clicker(
                         ClickerZone.Center -> {
                             active = zone
                             down.consume()
+                            val downAt = down.uptimeMillis // pointer event time, so taps are timed as the platform sees them
                             val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
+                            active = null
+                            val window = viewConfiguration.doubleTapTimeoutMillis
                             when {
-                                up == null -> { active = null; centre(CentreGesture.LONG_PRESS); waitForUpOrCancellation() }
-                                !waitDouble -> { active = null; centre(CentreGesture.TAP) }
-                                else -> {
-                                    up.consume()
-                                    active = null
-                                    val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { awaitFirstDown() }
-                                    when {
-                                        second == null -> centre(CentreGesture.TAP)
-                                        zoneOf(second) == ClickerZone.Center -> {
-                                            active = ClickerZone.Center
-                                            second.consume()
-                                            centre(CentreGesture.DOUBLE_TAP)
-                                            waitForUpOrCancellation()
-                                            active = null
-                                        }
-                                        else -> {
-                                            // The second press landed on the ring (or outside): the first was a single tap.
-                                            centre(CentreGesture.TAP)
-                                            (zoneOf(second) as? ClickerZone.Ring)?.let { ring(second, it) } ?: waitForUpOrCancellation()
-                                        }
-                                    }
-                                }
+                                up == null -> { centre(CentreGesture.LONG_PRESS, downAt, downAt, window); waitForUpOrCancellation() }
+                                else -> { up.consume(); centre(CentreGesture.TAP, downAt, up.uptimeMillis, window) }
                             }
                             active = null
                         }
@@ -199,11 +180,12 @@ private fun Clicker(
             drawLine(t.colors.redDim, center + d * inner, center + d * r, 1.dp.toPx())
         }
         if (a == ClickerZone.Center) drawCircle(t.colors.red, inner, center)
-        else if (latched) drawCircle(t.colors.cyanDeep, inner, center)
-        drawCircle(if (latched) t.colors.cyan else t.colors.red, inner, center, style = Stroke((if (latched) 2 else 1).dp.toPx()))
+        else if (latched) drawCircle(if (unselect) t.colors.redDeep else t.colors.cyanDeep, inner, center)
+        val lit = if (unselect) t.colors.red else t.colors.cyan // UNSELECT glows primary red, SELECT cyan
+        drawCircle(if (latched) lit else t.colors.red, inner, center, style = Stroke((if (latched) 2 else 1).dp.toPx()))
         arrows(measurer, t, center, (r + inner) / 2f, (a as? ClickerZone.Ring)?.nav)
         val label = measurer.measure(code, t.type.label)
-        val labelColor = when { a == ClickerZone.Center -> t.colors.bg; latched -> t.colors.cyan; else -> t.colors.red }
+        val labelColor = when { a == ClickerZone.Center -> t.colors.bg; latched -> lit; else -> t.colors.red }
         drawText(label, labelColor, center - Offset(label.size.width / 2f, label.size.height / 2f))
     }
 }

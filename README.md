@@ -30,7 +30,7 @@ No internet permission. No ads, analytics or crash reporting.
 
 ## Install
 
-APKs will be published on the [GitHub releases](https://github.com/Oni3xe/OniDocs/releases) page. F-Droid and Play Store releases are planned.
+Download the latest APK from the [GitHub releases page](https://github.com/Oni3xe/OniDocs/releases/latest). F-Droid and Play Store releases are planned.
 
 Runs on Android 8.0+ (minSdk 26).
 
@@ -50,7 +50,7 @@ Already cloned without submodules? Run `git submodule update --init`.
 
 ### ChromeKit
 
-[ChromeKit](https://github.com/Oni3xe/ChromeKit) is a git submodule at `chromekit/`, pinned to v1.5.2. It provides the design tokens, themes, fonts and shared HUD components. The token files listed in [`chromekit.json`](chromekit.json) are generated, so don't edit them by hand:
+[ChromeKit](https://github.com/Oni3xe/ChromeKit) is a git submodule at `chromekit/`, pinned to v1.6.0. It provides the design tokens, themes, fonts and shared HUD components. The token files listed in [`chromekit.json`](chromekit.json) are generated, so don't edit them by hand:
 
 ```bash
 python3 chromekit/tools/gen_tokens.py --config chromekit.json --root .            # regenerate

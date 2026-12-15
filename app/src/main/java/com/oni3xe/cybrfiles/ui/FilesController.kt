@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.oni3xe.cybrfiles.model.CentreTapMachine
 import com.oni3xe.cybrfiles.model.Clipboard
 import com.oni3xe.cybrfiles.model.Columns
 import com.oni3xe.cybrfiles.model.Entry
@@ -16,9 +17,11 @@ import com.oni3xe.cybrfiles.model.OkAction
 import com.oni3xe.cybrfiles.model.okAction
 import com.oni3xe.cybrfiles.model.PasteDecision
 import com.oni3xe.cybrfiles.model.Selection
+import com.oni3xe.cybrfiles.model.TapKind
 import com.oni3xe.cybrfiles.model.TransferKind
 import com.oni3xe.cybrfiles.model.Volume
 import com.oni3xe.cybrfiles.model.volumeRootOf
+import com.oni3xe.cybrfiles.model.monotonicMs
 import com.oni3xe.cybrfiles.model.nameError
 import com.oni3xe.cybrfiles.model.planDelete
 import com.oni3xe.cybrfiles.model.planPaste
@@ -73,6 +76,9 @@ class FilesController(initialVolumes: List<Volume>, private val scope: Coroutine
     constructor(root: File, scope: CoroutineScope, prefs: AppPrefs = MemoryPrefs(), open: (File) -> Unit) :
         this(listOf(Volume("Internal storage", root, removable = false, primary = true)), scope, prefs, open)
 
+    /** Time source for centre taps; tests inject a fake. */
+    var clock: () -> Long = ::monotonicMs
+
     var volumes by mutableStateOf(initialVolumes.ifEmpty { error("No storage volume") }); private set
     /** The volume picker (root column) is showing instead of a folder. */
     var atVolumes by mutableStateOf(false); private set
@@ -100,6 +106,9 @@ class FilesController(initialVolumes: List<Volume>, private val scope: Coroutine
     /** Bumped on every pad or preview touch: the pad shows and its 2s hide timer restarts. */
     var inputTick by mutableIntStateOf(0); private set
     var toast by mutableStateOf<String?>(null)
+    /** Double-tap window in ms (the screen sets it from ViewConfiguration.doubleTapTimeoutMillis). */
+    var doubleTapWindowMs = 300L
+    private val tapMachine = CentreTapMachine { doubleTapWindowMs }
     private var loadJob: Job? = null
     private val loadGen = AtomicInteger(0)
 
@@ -184,6 +193,7 @@ class FilesController(initialVolumes: List<Volume>, private val scope: Coroutine
 
     /** One navigation step. [repeated] steps never open files (a held → only walks into folders). */
     fun navigate(nav: Nav, repeated: Boolean = false) {
+        tapMachine.reset(); tapUndo = null // ring input ends a pending centre tap
         if (busy) return
         if (atVolumes) {
             when (nav) {
@@ -231,6 +241,33 @@ class FilesController(initialVolumes: List<Volume>, private val scope: Coroutine
     val modeLatched: Boolean get() = selection.mode || selection.unselect
 
     /**
+     * A physical centre tap, resolved with no wait (see [CentreTapMachine]). The tap acts at once:
+     *  - normal mode: the TAP action runs (default: enter SELECT, the item under the cursor joins);
+     *  - SELECT or UNSELECT mode: the tap leaves the mode and the selection stays (whatever TAP is assigned to);
+     *  - option menu open: it runs the highlighted row, and nothing waits for a second tap.
+     * A second tap within the double-tap window first undoes the mode change of the first tap, then
+     * runs the DOUBLE_TAP action (default: UNSELECT on, or off when it was already on), so
+     * NONE→SELECT→double = UNSELECT, SELECT→double = UNSELECT, UNSELECT→double = normal.
+     * Only a mode change is undone; another action assigned to TAP has already run and stays done.
+     * [downMs]/[upMs] are the press times in [monotonicMs] units.
+     */
+    fun centreTap(downMs: Long = clock(), upMs: Long = downMs) {
+        if (busy || menuOpen) { tapMachine.reset(); tapUndo = null; centre(CentreGesture.TAP); return }
+        val before = selection
+        when (tapMachine.onTap(downMs, upMs)) {
+            TapKind.SINGLE -> { centre(CentreGesture.TAP); tapUndo = before to selection }
+            TapKind.DOUBLE -> {
+                tapUndo?.let { (was, after) -> if (selection == after) selection = was }
+                tapUndo = null
+                centre(CentreGesture.DOUBLE_TAP)
+            }
+        }
+    }
+
+    /** Selection before and after the last single tap, so a quick second tap can take its mode change back. */
+    private var tapUndo: Pair<Selection, Selection>? = null
+
+    /**
      * A clicker centre gesture. With the option menu open a tap (or double tap) runs the highlighted
      * item and a long-press closes the menu; otherwise the gesture's assigned action runs.
      */
@@ -242,11 +279,17 @@ class FilesController(initialVolumes: List<Volume>, private val scope: Coroutine
         }
         // One tap is the way out of select or unselect mode, whatever the tap is assigned to.
         if (gesture == CentreGesture.TAP && modeLatched) { exitModes(); return }
+        if (gesture == CentreGesture.LONG_PRESS) {
+            tapMachine.reset(); tapUndo = null
+            // Opening the menu ends select/unselect mode (the selection stays for the menu's actions).
+            if (actionFor(gesture) == CentreAction.OPTIONS && modeLatched) exitModes()
+        }
         perform(actionFor(gesture))
     }
 
     /** Back to normal mode; the selection stays. */
     fun exitModes() {
+        if (!modeLatched) return
         val was = if (selection.unselect) "UNSELECT" else "SELECT"
         selection = selection.copy(mode = false, unselect = false)
         status = "> $was OFF · ${selection.paths.size} KEPT"
@@ -384,7 +427,7 @@ class FilesController(initialVolumes: List<Volume>, private val scope: Coroutine
                 status = "> ${item.label.uppercase()} ${targets.size}: ${targets.first().name}${if (targets.size > 1) " +${targets.size - 1}" else ""}"
             }
             MenuItem.PASTE -> paste(dir)
-            MenuItem.RENAME -> if (selected != null) dialog = Dialog.Name("Rename", selected.name) { name -> op("RENAMED") { store.rename(selected.file, name) } }
+            MenuItem.RENAME -> if (selected != null) dialog = Dialog.Name("Rename", selected.name) { name -> op("RENAMED", onDone = { selection = Selection() }) { store.rename(selected.file, name) } }
             MenuItem.NEW_FILE -> dialog = Dialog.Name("New file", "") { name -> op("CREATED") { store.create(dir, name, folder = false) } }
             MenuItem.NEW_FOLDER -> dialog = Dialog.Name("New folder", "") { name -> op("CREATED") { store.create(dir, name, folder = true) } }
             MenuItem.DELETE -> requestDelete(targets)
@@ -454,17 +497,18 @@ class FilesController(initialVolumes: List<Volume>, private val scope: Coroutine
             busy = false
             val done = ready.size + overwrite.size - failed.size
             status = if (failed.isEmpty() && skipped == 0) "> PASTED $done" else "!! PASTED $done, SKIPPED $skipped, FAILED ${failed.size}${failed.firstOrNull()?.let { ": ${it.second.message}" } ?: ""}"
-            if (clip.kind == TransferKind.CUT) { clipboard = null; selection = selection.clear() }
+            if (clip.kind == TransferKind.CUT) clipboard = null
+            selection = Selection() // a finished paste ends the selection and select/unselect mode
             reload()
         }
     }
 
-    private fun op(done: String, block: () -> Unit) {
+    private fun op(done: String, onDone: () -> Unit = {}, block: () -> Unit) {
         dialog = null
         busy = true
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { block() } }
-                .onSuccess { status = "> $done" }
+                .onSuccess { status = "> $done"; onDone() }
                 .onFailure { status = "!! ${it.message ?: "Operation failed"}" }
             busy = false
             reload()
