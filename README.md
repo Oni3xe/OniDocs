@@ -30,7 +30,7 @@ No internet permission. No ads, analytics or crash reporting.
 
 ## Install
 
-APKs will be published on the [GitHub releases](https://github.com/Oni3xe/OniDocs/releases) page. F-Droid and Play Store releases are planned.
+Download the latest APK from the [GitHub releases page](https://github.com/Oni3xe/OniDocs/releases/latest). F-Droid and Play Store releases are planned.
 
 Runs on Android 8.0+ (minSdk 26).
 
